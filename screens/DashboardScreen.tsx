@@ -81,11 +81,17 @@ export function DashboardScreen({ navigation }: { navigation: NavigationProp<Par
     const isBasalReminder = (data: unknown) =>
       !!data && typeof data === 'object' && (data as Record<string, unknown>).type === BASAL_REMINDER_DATA_TYPE;
 
-    Notifications.getLastNotificationResponseAsync().then((response) => {
-      if (response && isBasalReminder(response.notification.request.content.data)) {
-        openBasalFromReminder();
-      }
-    });
+    Notifications.getLastNotificationResponseAsync()
+      .then((response) => {
+        if (response && isBasalReminder(response.notification.request.content.data)) {
+          openBasalFromReminder();
+        }
+      })
+      .catch(() => {
+        // Not available on every platform (e.g. web has no notification
+        // tray to have been launched from) — nothing to recover from,
+        // just don't leave an unhandled rejection behind.
+      });
 
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
       if (isBasalReminder(response.notification.request.content.data)) {

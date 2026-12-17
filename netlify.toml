@@ -1,0 +1,38 @@
+[build]
+  command = "npx expo export -p web && cp node_modules/sql.js/dist/sql-wasm.wasm dist/sql-wasm.wasm"
+  publish = "dist"
+  functions = "netlify/functions"
+
+# Without this, Netlify's framework auto-detection sees the `expo`
+# dependency in package.json and assumes this is a live Expo dev server
+# it should proxy (`expo start`, a long-running process on port 19006) —
+# wrong for a one-shot static export. `#static` tells both `netlify dev`
+# and the real build to just serve `publish` after running `command`
+# once, which is what this actually is.
+[dev]
+  framework = "#static"
+  publish = "dist"
+
+# Makes the static build look like a real Nightscout instance to the app
+# itself — lib/nightscout/client.ts calls these exact paths against
+# whatever `nightscoutUrl` is configured (window.location.origin here;
+# see lib/demoSeed.ts), unaware they're backed by mock functions instead
+# of a real Nightscout server. Query strings (token, count, the
+# find[created_at][...] range params) pass through untouched.
+[[redirects]]
+  from = "/api/v1/entries/sgv.json"
+  to = "/.netlify/functions/nightscout-entries"
+  status = 200
+
+[[redirects]]
+  from = "/api/v1/treatments.json"
+  to = "/.netlify/functions/nightscout-treatments"
+  status = 200
+
+# Client-side routing fallback — this is a single-page app (React
+# Navigation, not file-based routes), so any path Netlify doesn't already
+# know how to serve should still resolve to index.html rather than a 404.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

@@ -41,3 +41,6 @@ yarn-error.*
 /android
 mdi-logger-debug1.3.apk
 eas.json
+
+# Local Netlify folder
+.netlify
