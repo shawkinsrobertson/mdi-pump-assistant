@@ -19,19 +19,47 @@ function baselineForHour(hour) {
   return 108 + mealBumps.reduce((a, b) => a + b, 0) + dawnRise + overnightDip;
 }
 
+// Deterministic pseudo-random in roughly [-1, 1] — a pure function of the
+// slot index, not Math.random(). This is the actual fix for readings that
+// "looked unrealistic": the original version used Math.random() plus a
+// recursive pull-toward-target that depended on where the previous
+// invocation's loop happened to start, so every independent request (the
+// Dashboard's live 30s poll is a fresh Lambda invocation each time, with
+// no memory of the last one) re-rolled a brand new random realization of
+// the *entire* trailing window — including timestamps already returned
+// and persisted on an earlier poll. Since each entry's `_id` is derived
+// from its own timestamp, insertReadings' `INSERT OR REPLACE` then
+// silently overwrote already-stored past readings with a different
+// random value every ~30 seconds, i.e. the chart's history visibly
+// reshuffled itself while someone was looking at it. Making every slot's
+// value a pure function of the slot alone means two independent requests
+// (polls) agree exactly on any shared past timestamp, the same way a real
+// Nightscout server's already-recorded readings don't change underneath
+// you.
+function hashNoise(slot) {
+  const x = Math.sin(slot * 12.9898) * 43758.5453;
+  return 2 * (x - Math.floor(x)) - 1;
+}
+
+function sgvAtSlot(slot) {
+  const date = slot * FIVE_MIN_MS;
+  const hour = new Date(date).getHours() + new Date(date).getMinutes() / 60;
+  const target = baselineForHour(hour);
+  // Averaging a slot's own noise with its fixed neighbors' smooths the
+  // curve slightly without needing any cross-slot state — each term here
+  // is still a pure function of a fixed slot index.
+  const smoothedNoise = (hashNoise(slot) * 2 + hashNoise(slot - 1) + hashNoise(slot + 1)) / 4;
+  return Math.round(Math.max(55, Math.min(260, target + smoothedNoise * 5)));
+}
+
 function buildEntries(count) {
-  const now = Date.now();
+  const nowSlot = Math.floor(Date.now() / FIVE_MIN_MS);
   const entries = [];
-  let prevSgv = baselineForHour(new Date(now - count * FIVE_MIN_MS).getHours());
   for (let i = count - 1; i >= 0; i--) {
-    const date = now - i * FIVE_MIN_MS;
-    const hour = new Date(date).getHours() + new Date(date).getMinutes() / 60;
-    const target = baselineForHour(hour);
-    const pulled = prevSgv + (target - prevSgv) * 0.2;
-    const noise = (Math.random() - 0.5) * 2.5;
-    const sgv = Math.round(Math.max(55, Math.min(260, pulled + noise)));
-    const delta = entries.length > 0 ? sgv - prevSgv : 0;
-    prevSgv = sgv;
+    const slot = nowSlot - i;
+    const date = slot * FIVE_MIN_MS;
+    const sgv = sgvAtSlot(slot);
+    const delta = sgv - sgvAtSlot(slot - 1);
     entries.push({
       _id: `demo-live-${date}`,
       sgv,

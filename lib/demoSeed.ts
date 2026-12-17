@@ -40,36 +40,53 @@ function baselineForHour(hour: number): number {
   return 108 + mealBumps.reduce((a, b) => a + b, 0) + dawnRise + overnightDip;
 }
 
-function seededRandom(seed: number): () => number {
-  let s = seed;
-  return () => {
-    s = (s * 1103515245 + 12345) & 0x7fffffff;
-    return s / 0x7fffffff;
-  };
+// Deterministic pseudo-random in roughly [-1, 1] — a pure function of the
+// slot index, not Math.random(). This (and sgvAtSlot below) must stay
+// algorithmically identical to netlify/functions/nightscout-entries.js's
+// own copy of the same two functions: that mock's live 30s poll
+// re-fetches this same trailing window on every call, and if the two
+// used different formulas (or different _id schemes), a seeded row and a
+// later live-polled row for the same real timestamp would both persist
+// as separate, conflicting entries instead of the second cleanly
+// overwriting the first with the same value — exactly the "duplicate/
+// conflicting point in the chart" bug this replaced. See that file's own
+// comment for the fuller history (an earlier version of each used
+// Math.random() plus cross-call state, so even two calls to the *same*
+// one re-rolled a different answer for an already-returned timestamp).
+function hashNoise(slot: number): number {
+  const x = Math.sin(slot * 12.9898) * 43758.5453;
+  return 2 * (x - Math.floor(x)) - 1;
+}
+
+function sgvAtSlot(slot: number): number {
+  const date = slot * FIVE_MIN_MS;
+  const hour = new Date(date).getHours() + new Date(date).getMinutes() / 60;
+  const target = baselineForHour(hour);
+  const smoothedNoise = (hashNoise(slot) * 2 + hashNoise(slot - 1) + hashNoise(slot + 1)) / 4;
+  return Math.round(Math.max(55, Math.min(260, target + smoothedNoise * 5)));
 }
 
 function buildGlucoseReadings(now: number): GlucoseReading[] {
-  const rand = seededRandom(42);
+  const nowSlot = Math.floor(now / FIVE_MIN_MS);
+  const totalSlots = Math.floor((SEED_DAYS * DAY_MS) / FIVE_MIN_MS);
   const readings: GlucoseReading[] = [];
-  const totalPoints = Math.floor((SEED_DAYS * DAY_MS) / FIVE_MIN_MS);
-  let prevSgv = 110;
-  for (let i = totalPoints; i >= 0; i--) {
-    const date = now - i * FIVE_MIN_MS;
+  for (let i = totalSlots; i >= 0; i--) {
+    const slot = nowSlot - i;
+    const date = slot * FIVE_MIN_MS;
     const hour = new Date(date).getHours() + new Date(date).getMinutes() / 60;
-    const target = baselineForHour(hour);
-    // Pull gently toward the target curve rather than jumping straight to
-    // it, so point-to-point deltas stay physiologically plausible.
-    const pulled = prevSgv + (target - prevSgv) * 0.2;
-    const noise = (rand() - 0.5) * 2.5;
     // One brief overnight-low excursion and one brief post-meal-high
     // excursion partway through the week, so Time in Range reads as a
-    // real (not 100%) percentage.
+    // real (not 100%) percentage. Seed-only (not replicated in the live
+    // mock, which only ever looks back ~12h) — safe because these land
+    // 2 and 4 days before seed time, well outside the live poll's own
+    // trailing window, so there's no later timestamp collision to stay
+    // consistent with.
     const dayIndex = Math.floor(i / (DAY_MS / FIVE_MIN_MS));
     const lowExcursion = dayIndex === 2 && hour >= 2.5 && hour <= 3.5 ? -25 : 0;
     const highExcursion = dayIndex === 4 && hour >= 13 && hour <= 14 ? 35 : 0;
-    const sgv = Math.round(Math.max(55, Math.min(260, pulled + noise + lowExcursion + highExcursion)));
-    const delta = readings.length > 0 ? sgv - prevSgv : 0;
-    prevSgv = sgv;
+    const sgv = Math.max(55, Math.min(260, sgvAtSlot(slot) + lowExcursion + highExcursion));
+    const prevSgv = sgvAtSlot(slot - 1);
+    const delta = sgv - prevSgv;
     readings.push({
       sgv,
       date,
@@ -77,7 +94,7 @@ function buildGlucoseReadings(now: number): GlucoseReading[] {
       delta,
       direction: delta > 4 ? 'SingleUp' : delta > 1 ? 'FortyFiveUp' : delta < -4 ? 'SingleDown' : delta < -1 ? 'FortyFiveDown' : 'Flat',
       noise: 0,
-      _id: `demo-${date}`,
+      _id: `demo-live-${date}`,
     });
   }
   return readings;
