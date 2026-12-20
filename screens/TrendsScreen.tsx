@@ -172,9 +172,13 @@ export function TrendsScreen({ navigation }: { navigation: NavigationProp<ParamL
   const patternAccents = useMemo(() => patternAccentColors(themeColors), [themeColors]);
 
   return (
+    // See DashboardScreen's own comment on this same pattern — GestureDetector
+    // must wrap a plain View, not the ScrollView directly, or web's
+    // touch-action: none blocks native touch scrolling on mobile.
     <GestureDetector gesture={swipeGesture}>
+    <View style={styles.container}>
     <ScrollView
-      style={styles.container}
+      style={styles.scroll}
       contentContainerStyle={[styles.content, { paddingTop: insets.top + themeSpacing.xl }]}
     >
       <View style={styles.headerRow}>
@@ -369,6 +373,7 @@ export function TrendsScreen({ navigation }: { navigation: NavigationProp<ParamL
         </Pressable>
       </Card>
     </ScrollView>
+    </View>
     </GestureDetector>
   );
 }
@@ -388,6 +393,9 @@ function makeStyles(
     container: {
       flex: 1,
       backgroundColor: colors.bg.surface,
+    },
+    scroll: {
+      flex: 1,
     },
     content: {
       padding: spacing.xl,

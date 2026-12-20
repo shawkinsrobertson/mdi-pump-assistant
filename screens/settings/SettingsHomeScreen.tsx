@@ -70,9 +70,13 @@ export function SettingsHomeScreen({ navigation }: Props) {
   const swipeGesture = useSwipeTabNavigation(navigation.getParent());
 
   return (
+    // See DashboardScreen's own comment on this same pattern — GestureDetector
+    // must wrap a plain View, not the ScrollView directly, or web's
+    // touch-action: none blocks native touch scrolling on mobile.
     <GestureDetector gesture={swipeGesture}>
+    <View style={[styles.container, { backgroundColor: colors.bg.surface }]}>
     <ScrollView
-      style={[styles.container, { backgroundColor: colors.bg.surface }]}
+      style={styles.scroll}
       contentContainerStyle={[styles.content, { padding: spacing.xl, paddingTop: insets.top + spacing.xl, paddingBottom: 120 }]}
     >
       <Text style={[styles.title, { color: colors.text.primary, fontSize: 24 * fontScale, marginBottom: spacing.base }]}>
@@ -106,12 +110,16 @@ export function SettingsHomeScreen({ navigation }: Props) {
         </Pressable>
       ))}
     </ScrollView>
+    </View>
     </GestureDetector>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
+    flex: 1,
+  },
+  scroll: {
     flex: 1,
   },
   content: {},

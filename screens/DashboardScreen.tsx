@@ -202,9 +202,18 @@ export function DashboardScreen({ navigation }: { navigation: NavigationProp<Par
   const iobCobUnavailable = prediction.checked && iobCob === null;
 
   return (
+    // GestureDetector must wrap a plain View here, not the ScrollView
+    // directly — on web, react-native-gesture-handler sets touch-action:
+    // none on its immediate child's DOM node, which blocks native touch
+    // scrolling on mobile browsers when that child is the scrollable
+    // element itself (desktop testing doesn't catch this: mouse-wheel
+    // scroll isn't touch-action-gated). LogbookScreen's SectionList never
+    // had this problem because it was already nested inside a plain View
+    // rather than being GestureDetector's direct child.
     <GestureDetector gesture={swipeGesture}>
+    <View style={styles.container}>
     <ScrollView
-      style={styles.container}
+      style={styles.scroll}
       contentContainerStyle={[styles.content, { paddingTop: insets.top + spacing.xl }]}
     >
       <View style={styles.welcomeRow}>
@@ -363,6 +372,7 @@ export function DashboardScreen({ navigation }: { navigation: NavigationProp<Par
       <ActivityLogModal visible={activityVisible} onClose={() => setActivityVisible(false)} onLogged={refreshAfterLog} />
       <NotesLogModal visible={notesVisible} onClose={() => setNotesVisible(false)} onLogged={refreshAfterLog} />
     </ScrollView>
+    </View>
     </GestureDetector>
   );
 }
@@ -397,6 +407,9 @@ function makeStyles(
     container: {
       flex: 1,
       backgroundColor: colors.bg.surface,
+    },
+    scroll: {
+      flex: 1,
     },
     content: {
       flexGrow: 1,
