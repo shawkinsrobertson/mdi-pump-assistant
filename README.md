@@ -46,7 +46,7 @@ notifications, background fetch), so it needs a dev-client build — plain
 Expo Go won't work. `npm run web` starts a browser preview for quick UI
 iteration, but it can't exercise SQLite, Bluetooth, or Health data (those
 require a real device). Run `npm test` for the unit suite (oref0 port,
-bolus math, parsers, and more).
+bolus math, parsers, and more). For full live demo, see link in project description.
 
 ## Notes
 
