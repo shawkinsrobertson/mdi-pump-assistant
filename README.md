@@ -1,11 +1,10 @@
-# MDI Pump Assistant
+# Shelby: MDI Pump Assistant
 
 A React Native (Expo) companion app for people managing diabetes with
 multiple daily injections (MDI) instead of an insulin pump. It pulls live
 CGM data from xDrip+ or Nightscout, logs treatments to an on-device
 database, and runs a real, MDI-adapted port of the oref0 (OpenAPS)
-prediction algorithm locally to suggest bolus doses — entirely offline,
-with no cloud roundtrip required for the core logic.
+prediction algorithm locally to suggest bolus doses and carbs.
 
 ## Features
 
